@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ultrasonic Radar &amp; Target Detection System</title>
+<meta name="description" content="Arduino UNO radar with HC-SR04 and servo: scans 0–180°, locks on targets within 100 cm, shows distance on LCD with LED and buzzer alerts.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="nav"><div class="wrap">
+  <a href="#top" class="brand">◉ RADAR<span>.sys</span></a>
+  <nav><a href="#overview">Overview</a><a href="#architecture">Code</a><a href="#hardware">Hardware</a><a href="#process">Process</a><a href="#tests">Tests</a><a href="#simulator">Simulator</a><a href="#defense">Defense</a></nav>
+</div></header>
+
+<main id="top">
+<section class="hero"><div class="wrap">
+  <p class="tag">Individual Course Project · Step 3 — Final Submission</p>
+  <h1>Ultrasonic Radar &amp; Target Detection System</h1>
+  <p class="lead">An Arduino UNO sweeps an HC-SR04 sensor across 0°–180° on a servo, freezes on any object within 1–100 cm, and reports the live distance on an I2C LCD with LED and buzzer feedback.</p>
+  <div class="btns">
+    <a class="btn primary" href="[GITHUB_REPO_URL]" target="_blank" rel="noopener">GitHub Repository</a>
+    <a class="btn" href="[WOKWI_URL]" target="_blank" rel="noopener">Wokwi Simulation</a>
+    <a class="btn ghost" href="#simulator">Try the simulator ↓</a>
+  </div>
+  <ul class="stats"><li><b>0–180°</b>scan range</li><li><b>1–100 cm</b>detection window</li><li><b>10°</b>servo step</li><li><b>1000 Hz</b>alert tone</li></ul>
+</div></section>
+
+<section id="overview"><div class="wrap">
+  <h2>Project Purpose &amp; Overview</h2>
+  <div class="grid3">
+    <article class="card"><h3>The problem</h3><p>Fixed ultrasonic sensors only see straight ahead. Detecting objects in a wide area needs the sensor to move and the system to react when something appears.</p></article>
+    <article class="card"><h3>The solution</h3><p>A servo rotates the HC-SR04 in 10° steps. When an echo returns within 100 cm, scanning pauses, the red LED and buzzer warn the user, and the LCD tracks the distance in real time.</p></article>
+    <article class="card"><h3>Goals</h3><ul><li>Reliable 0°–180° scanning</li><li>Clear visual and audible alerts</li><li>Live distance tracking while locked</li><li>Automatic return to scanning</li></ul></article>
+  </div>
+</div></section>
+
+<section id="architecture" class="alt"><div class="wrap">
+  <h2>System Architecture &amp; Code Flow</h2>
+  <div class="grid2">
+    <div class="steps">
+      <div class="step"><span>1</span><div><h3>setup()</h3><p>Sets pin modes, attaches the servo to pin 9, starts the I2C LCD and shows <code>SYSTEM ONLINE</code> for 1 second.</p></div></div>
+      <div class="step"><span>2</span><div><h3>loop()</h3><p>Moves <code>radarServo</code> from 0° to 180° and back in 10° steps with <code>delay(50)</code>, calling <code>checkRadar()</code> after every step.</p></div></div>
+      <div class="step"><span>3</span><div><h3>getDistance()</h3><p>Sends a 10 µs pulse on TRIG, reads the echo duration and returns <code>duration * 0.034 / 2</code> in cm.</p></div></div>
+      <div class="step"><span>4</span><div><h3>checkRadar()</h3><p>If <code>0 &lt; distance ≤ 100</code>: green off, red on, LCD shows <code>TARGET ACQUIRED!</code>, buzzer beeps at 1000 Hz. Then a <code>while</code> loop holds the servo still, refreshes <code>DIST: &lt;n&gt; cm</code> and re-measures until the target leaves range. Otherwise: red off, green on, <code>SCANNING...</code>.</p></div></div>
+    </div>
+    <div>
+      <pre class="code"><code>// Simplified structure (see repo for full source)
+const int trigPin=10, echoPin=11, servoPin=9;
+const int redPin=7, greenPin=6, buzzerPin=5;
+
+void loop() {
+  for (pos=0;   pos&lt;=180; pos+=10) { radarServo.write(pos); delay(50); checkRadar(); }
+  for (pos=180; pos&gt;=0;   pos-=10) { radarServo.write(pos); delay(50); checkRadar(); }
+}
+
+void checkRadar() {
+  int distance = getDistance();
+  if (distance &gt; 0 &amp;&amp; distance &lt;= 100) {
+    digitalWrite(greenPin, LOW);  digitalWrite(redPin, HIGH);
+    lcd.clear(); lcd.print("TARGET ACQUIRED!");
+    tone(buzzerPin, 1000); delay(1000); noTone(buzzerPin);
+    while (distance &gt; 0 &amp;&amp; distance &lt;= 100) {   // servo is paused here
+      lcd.setCursor(0,1); lcd.print("DIST: "); lcd.print(distance); lcd.print(" cm   ");
+      distance = getDistance();
+    }
+  } else {
+    digitalWrite(redPin, LOW); digitalWrite(greenPin, HIGH);
+    lcd.setCursor(0,0); lcd.print("SCANNING...");
+  }
+}</code></pre>
+      <p class="note">Because the servo is only moved inside <code>loop()</code>, staying in the <code>while</code> loop naturally freezes the radar until the target disappears.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="hardware"><div class="wrap">
+  <h2>Hardware &amp; Pin Table</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Component</th><th>Pin / Address</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td>Arduino UNO + Breadboard</td><td>—</td><td>Controller and shared power rails</td></tr>
+      <tr><td>16x2 I2C LCD (<code>LiquidCrystal_I2C</code>)</td><td>SDA/A4, SCL/A5 · <code>0x20</code></td><td>Status and distance display</td></tr>
+      <tr><td>Servo motor (<code>Servo.h</code>, <code>radarServo</code>)</td><td>D9</td><td>Rotates the sensor 0°–180°</td></tr>
+      <tr><td>HC-SR04 ultrasonic sensor</td><td>TRIG D10 · ECHO D11</td><td>Distance measurement</td></tr>
+      <tr><td>Red LED (<code>redPin</code>)</td><td>D7</td><td>HIGH when a target is acquired</td></tr>
+      <tr><td>Green LED (<code>greenPin</code>)</td><td>D6</td><td>HIGH while scanning</td></tr>
+      <tr><td>Piezo buzzer (<code>buzzerPin</code>)</td><td>D5</td><td>1000 Hz alert via <code>tone()</code></td></tr>
+    </tbody></table></div>
+  <figure class="shot"><img src="img/wiring.png" alt="Wokwi circuit wiring overview" loading="lazy"><figcaption>Circuit overview in the Wokwi simulation.</figcaption></figure>
+</div></section>
+
+<section id="process" class="alt"><div class="wrap">
+  <h2>Development Process</h2>
+  <div class="timeline">
+    <div><h3>Step 1 · Proposal</h3><p>Defined the idea, component list and detection logic: a scanning radar with a 100 cm threshold and visual/audible alerts.</p></div>
+    <div><h3>Step 2 · Wokwi Prototype</h3><p>Wired all components in Wokwi, tested servo sweeping, HC-SR04 readings and the I2C LCD at address <code>0x20</code>.</p></div>
+    <div><h3>Step 3 · Final</h3><p>Added the lock-on <code>while</code> loop with live distance updates, finalized LED/buzzer behavior, documented everything and published to GitHub.</p></div>
+  </div>
+  <div class="card callout"><h3>Technical notes &amp; lessons learned</h3><ul>
+    <li>The buzzer comment in the code says 2 seconds, but the implementation uses <code>delay(1000)</code>, so the actual alert lasts 1 second.</li>
+    <li>The <code>distance &gt; 0</code> check filters out failed readings (timeouts return 0).</li>
+    <li>The beep uses a blocking <code>delay()</code>; a non-blocking <code>millis()</code> approach would be a future improvement.</li>
+  </ul></div>
+</div></section>
+
+<section id="tests"><div class="wrap">
+  <h2>Test Scenarios &amp; Screenshots</h2>
+  <div class="grid2">
+    <figure class="shot"><img src="img/scanning.png" alt="LCD showing SCANNING... with object at 147.3 cm" loading="lazy"><figcaption>Scanning state: target at 147.3 cm is out of range.</figcaption></figure>
+    <figure class="shot"><img src="img/target-acquired.png" alt="LCD showing TARGET ACQUIRED! DIST: 73 cm" loading="lazy"><figcaption>Locked state: target at 73 cm.</figcaption></figure>
+  </div>
+  <p class="note">To replace an image, overwrite the file in <code>img/</code> keeping the same name.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>#</th><th>Scenario</th><th>Expected behavior</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>No object (or &gt; 100 cm, e.g. 147.3 cm)</td><td>Green LED on, LCD <code>SCANNING...</code>, servo keeps sweeping</td><td class="ok">Pass</td></tr>
+      <tr><td>2</td><td>Object at 73 cm</td><td>Servo stops, red LED on, <code>TARGET ACQUIRED!</code> + <code>DIST: 73 cm</code>, buzzer 1000 Hz</td><td class="ok">Pass</td></tr>
+      <tr><td>3</td><td>Object moves in range</td><td>Distance on line 2 updates continuously</td><td class="ok">Pass</td></tr>
+      <tr><td>4</td><td>Object leaves range</td><td>Loop exits, green LED on, scanning resumes</td><td class="ok">Pass</td></tr>
+    </tbody></table></div>
+</div></section>
+
+<section id="simulator" class="alt"><div class="wrap">
+  <h2>Interactive Radar Simulator</h2>
+  <p class="muted">A browser model of the firmware logic. Move the target and change the parameters to see how the system reacts.</p>
+  <div class="sim">
+    <div class="radarbox"><canvas id="radar" width="640" height="360" aria-label="Radar simulation"></canvas></div>
+    <div class="panel">
+      <div class="lcd"><div id="l1">SCANNING...</div><div id="l2">&nbsp;</div></div>
+      <div class="leds"><i id="ledG" class="led g on"></i> Green <i id="ledR" class="led r"></i> Red <span id="angle">0°</span></div>
+      <label>Target angle <b id="vA">90°</b><input id="tA" type="range" min="0" max="180" value="90"></label>
+      <label>Target distance <b id="vD">73 cm</b><input id="tD" type="range" min="1" max="200" value="73"></label>
+      <label>Detection threshold <b id="vT">100 cm</b><input id="thr" type="range" min="10" max="200" value="100"></label>
+      <label>Servo step <b id="vS">10°</b><input id="stp" type="range" min="2" max="30" step="2" value="10"></label>
+      <label>Step delay <b id="vP">50 ms</b><input id="dly" type="range" min="10" max="300" step="10" value="50"></label>
+      <label>Buzzer frequency <b id="vF">1000 Hz</b><input id="frq" type="range" min="200" max="3000" step="100" value="1000"></label>
+      <label class="chk"><input type="checkbox" id="snd"> Play buzzer sound</label>
+    </div>
+  </div>
+</div></section>
+
+<section id="defense"><div class="wrap">
+  <h2>Defense Prep Card <small>5–7 min demo + Q&amp;A</small></h2>
+  <div class="grid3">
+    <article class="card"><h3>Easy-to-change parameters</h3><div class="scroll"><table class="mini"><tbody>
+      <tr><td>Detection threshold</td><td><code>100</code> cm</td></tr>
+      <tr><td>Servo step</td><td><code>pos += 10</code> / <code>pos -= 10</code></td></tr>
+      <tr><td>Scan speed</td><td><code>delay(50)</code></td></tr>
+      <tr><td>Buzzer frequency</td><td><code>tone(buzzerPin, 1000)</code></td></tr>
+      <tr><td>Buzzer duration</td><td><code>delay(1000)</code></td></tr></tbody></table></div></article>
+    <article class="card"><h3>Demo script</h3><ol><li>Show the circuit and pin table (30 s)</li><li>Start simulation, show scanning (1 min)</li><li>Place object at ~73 cm: lock-on (1 min)</li><li>Move object, show live distance (1 min)</li><li>Remove object, scan resumes (30 s)</li><li>Live-change a parameter (1 min)</li></ol></article>
+    <article class="card"><h3>Likely questions</h3><ul><li><b>Why does the servo stop?</b> It only moves in <code>loop()</code>; the <code>while</code> loop blocks it.</li><li><b>Why divide by 2?</b> Sound travels to the target and back.</li><li><b>Why 0.034?</b> Speed of sound ≈ 0.034 cm/µs.</li><li><b>Limitations?</b> Blocking delays, 10° resolution, HC-SR04 beam width.</li></ul></article>
+  </div>
+  <div class="card callout"><h3>Publish on GitHub Pages</h3><ol>
+    <li>Create a repository and upload <code>index.html</code>, <code>style.css</code>, <code>script.js</code> and the <code>img/</code> folder to the root.</li>
+    <li>Open <b>Settings → Pages</b>.</li>
+    <li>Under <b>Source</b>, choose <b>Deploy from a branch</b>, select <code>main</code> and <code>/ (root)</code>, then Save.</li>
+    <li>After about a minute the site is live at <code>https://&lt;username&gt;.github.io/&lt;repo&gt;/</code>.</li>
+    <li>Replace <code>[GITHUB_REPO_URL]</code> and <code>[WOKWI_URL]</code> in <code>index.html</code> with your real links.</li></ol></div>
+</div></section>
+</main>
+<footer><div class="wrap">Ultrasonic Radar &amp; Target Detection System · Arduino UNO · Wokwi · Final Project Report</div></footer>
+<script src="script.js"></script>
+</body>
+</html>
